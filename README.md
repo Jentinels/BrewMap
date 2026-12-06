@@ -35,6 +35,8 @@ npx expo start
 
 Scan the QR code with Expo Go. The app finds the API on the same computer (port 4000). To use another server, set `EXPO_PUBLIC_API_URL` (see `app/.env.example`). If the phone cannot reach the computer, allow Node.js through the Windows firewall for private networks.
 
+To build an installable Android APK with EAS, run `npx eas-cli build --platform android --profile preview` from `app/`. Download the `.apk` produced by that build; an `.aab` is not an APK and cannot be installed directly.
+
 ## Test
 
 ```powershell
