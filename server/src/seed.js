@@ -9,9 +9,10 @@ import { refreshRating } from "./lib.js";
 
 if (!config.mongoUri) throw new Error("MONGODB_URI is not set (see .env.example).");
 const demo = process.argv.includes("--demo");
+const password = process.env.SEED_PASSWORD || (process.env.NODE_ENV === "production" ? "" : "brewmap-demo-1234");
+if (!password) throw new Error("SEED_PASSWORD is required when seeding production accounts.");
 await mongoose.connect(config.mongoUri);
 
-const password = process.env.SEED_PASSWORD || "brewmap-demo-1234";
 const passwordHash = await bcrypt.hash(password, 10);
 const account = async (name, email, role) =>
   (await User.findOneAndUpdate({ email }, { $setOnInsert: { name, email, role, passwordHash } }, { upsert: true, returnDocument: "after" }));

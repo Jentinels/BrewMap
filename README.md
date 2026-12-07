@@ -37,13 +37,26 @@ Scan the QR code with Expo Go for the online development app. It finds the API o
 
 The standalone APK's `preview` profile is an offline demo and does not connect to the computer or require internet at runtime. It bundles the 10 existing Indang cafe names and locations plus 3 labeled sample cafes. Demo logins are `user@brewmap.test` (customer), `owner@brewmap.test` (cafe owner), and `admin@brewmap.test` (moderator); all use `brewmap-demo-1234`. Favorites and owner/admin edits are saved only on that phone and do not sync elsewhere. New account registration, password recovery, push notifications, photo uploads, delivery links, and the interactive map require online services and are unavailable in this offline build.
 
+### Public online deployment
+
+The root `render.yaml` defines a Render web service for the Express API. Before deploying it, create a MongoDB Atlas database and set its connection string when Render prompts for `MONGODB_URI`. The Blueprint generates `JWT_SECRET` and a strong `SEED_PASSWORD`, then seeds the real Indang cafes and labeled demo listings on first deploy. Find the generated seed password in Render's environment settings; all three seeded demo accounts use it.
+
+Create a Render Blueprint from the `updated` GitHub branch. Create a MongoDB Atlas database user and configure network access for the API before deploying. After the first successful deploy, verify `https://<your-service>.onrender.com/health` returns `{"ok":true}`. Add `EXPO_PUBLIC_API_URL` to the EAS project's **Preview** environment with that HTTPS URL before building with the `online` profile:
+
+```powershell
+cd app
+npx eas-cli build --platform android --profile online
+```
+
+The `online` profile produces an installable APK and fails the JS bundle if no public API URL is configured. The `preview` profile remains the offline demo. To enable the optional online features, add Cloudinary and SMTP values to the Render service's environment, and add `GOOGLE_MAPS_API_KEY` to the EAS Preview environment before building. Firebase Android config and an FCM V1 service-account key are needed for push notifications (instructions below).
+
 Optional service setup lives in `server/.env.example` (copy it to `server/.env`; never commit real credentials):
 
 - **Cafe photos:** Create a [Cloudinary](https://cloudinary.com/) account. Copy the cloud name, API key, and API secret from Console > Dashboard > Product Environment Credentials.
 - **Password recovery:** Use an SMTP email provider such as [Brevo](https://www.brevo.com/). Copy its SMTP host, port, username, and SMTP key/password into `SMTP_*`; verify the sender address used for `SMTP_FROM`.
 - **Push notifications:** Create an Android app with package ID `ph.brewmap.app` in [Firebase Console](https://console.firebase.google.com/), download its `google-services.json`, and set `expo.android.googleServicesFile` to that file in `app/app.json`. Then open Firebase Project settings > Service accounts, generate a private key, and upload it in the EAS project's Android credentials as an FCM V1 service account key. Keep the private-key JSON out of source control and `server/.env`. See [Expo's FCM V1 setup guide](https://docs.expo.dev/push-notifications/fcm-credentials/). Signed-in cafe-goers can opt in from Account, and only receive announcements from cafes they favorited.
 
-To build an installable Android APK with EAS, run `npx eas-cli build --platform android --profile preview` from `app/`. The preview profile enables the offline demo. Download the `.apk` produced by that build; an `.aab` is not an APK and cannot be installed directly.
+To build the offline demo APK with EAS, run `npx eas-cli build --platform android --profile preview` from `app/`. For a hosted app, use the `online` profile after configuring `EXPO_PUBLIC_API_URL`. Download the `.apk` produced by the selected profile; an `.aab` is not an APK and cannot be installed directly.
 
 The map works in Expo Go without additional setup. A standalone Android build needs a Google Maps API key: set `GOOGLE_MAPS_API_KEY` in the build environment before building; the app config injects it into Android. Restrict the key in Google Cloud to the Android package `ph.brewmap.app` and the build's signing certificate. Without a key, a standalone Android build keeps cafe search and the list available instead of showing the map.
 

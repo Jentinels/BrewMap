@@ -6,7 +6,11 @@ export const IS_EXPO_GO = Constants.executionEnvironment === "storeClient" && Bo
 // While developing with Expo Go, the API runs on the same computer that serves the app, so reuse that computer's address.
 // For a different server, set EXPO_PUBLIC_API_URL (for example in app/.env).
 const devHost = Constants.expoConfig?.hostUri?.split(":")[0];
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || (devHost ? `http://${devHost}:4000` : "http://localhost:4000");
+const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL;
+if (!OFFLINE_DEMO && !configuredApiUrl && !devHost && !__DEV__) {
+  throw new Error("Set EXPO_PUBLIC_API_URL to the deployed BrewMap API before building an online app.");
+}
+export const API_URL = configuredApiUrl || (devHost ? `http://${devHost}:4000` : "http://localhost:4000");
 
 // Indang town center, used when the phone is not in Indang or location permission is denied.
 export const INDANG_CENTER = { lat: 14.1952, lng: 120.8784 };

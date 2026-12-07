@@ -13,6 +13,12 @@
       "android": { "buildType": "apk" },
       "env": { "EXPO_PUBLIC_OFFLINE_DEMO": "true" }
     },
+    "online": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_OFFLINE_DEMO": "false" }
+    },
     "production": {
       "autoIncrement": true
     }
