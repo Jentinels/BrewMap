@@ -1,11 +1,13 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import request from "supertest";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app.js";
-import { Cafe, DeliveryLink, Event, User } from "../src/models.js";
+import { Cafe, DeliveryLink, Event, Favorite, PasswordReset, User } from "../src/models.js";
+import { sendAnnouncementNotifications } from "../src/push.js";
 
 let mongod, api;
 const alwaysOpen = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, { open: "00:00", close: "23:59" }]));
@@ -181,4 +183,87 @@ test("reviews wait for the administrator, favorites, announcements, and account 
   assert.equal((await api.get("/api/auth/me").set(auth(fan.token))).status, 401, "a disabled account stops working at once");
   assert.equal((await api.post("/api/auth/login").send({ email: "fay@test.local", password: "password123" })).status, 401);
   assert.equal((await api.patch(`/api/admin/users/${admin.id}`).set(auth(admin.token)).send({ disabled: true })).status, 400, "an administrator cannot disable themselves");
+});
+
+test("password reset links are hashed, expire, and can only be used once", async () => {
+  const member = await register("Rae Reset", "rae-reset@test.local");
+  const token = "a".repeat(64);
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  await PasswordReset.create({ user: member.id, tokenHash, expiresAt: new Date(Date.now() + 60_000) });
+
+  const invalid = await api.post("/api/auth/reset-password").send({ token: "b".repeat(64), password: "new-password" });
+  assert.equal(invalid.status, 400);
+  const reset = await api.post("/api/auth/reset-password").send({ token, password: "new-password" });
+  assert.equal(reset.status, 200);
+  assert.equal((await api.post("/api/auth/login").send({ email: "rae-reset@test.local", password: "password123" })).status, 401);
+  assert.equal((await api.post("/api/auth/login").send({ email: "rae-reset@test.local", password: "new-password" })).status, 200);
+  assert.equal((await api.post("/api/auth/reset-password").send({ token, password: "another-password" })).status, 400);
+
+  const expiredToken = "c".repeat(64);
+  await PasswordReset.create({
+    user: member.id,
+    tokenHash: createHash("sha256").update(expiredToken).digest("hex"),
+    expiresAt: new Date(Date.now() - 60_000),
+  });
+  assert.equal((await api.post("/api/auth/reset-password").send({ token: expiredToken, password: "new-password" })).status, 400);
+});
+
+test("push tokens require authentication and announcement notifications target cafe favorites only", async () => {
+  const fan = await register("Pia Push", "pia-push@test.local");
+  const another = await register("No Favorite", "no-favorite@test.local");
+  const token = "ExponentPushToken[123456789012345678901234]";
+  assert.equal((await api.put("/api/auth/push-token").send({ token })).status, 401);
+  assert.equal((await api.put("/api/auth/push-token").set(auth(fan.token)).send({ token: "not-an-expo-token" })).status, 400);
+  await api.put("/api/auth/push-token").set(auth(fan.token)).send({ token }).expect(204);
+  assert.deepEqual((await User.findById(fan.id).lean()).pushTokens, [token]);
+
+  const cafe = await Cafe.create({
+    name: "Push Cafe",
+    address: "Indang",
+    location: { type: "Point", coordinates: [near.lng, near.lat] },
+    status: "approved",
+  });
+  await Favorite.create({ user: fan.id, cafe: cafe._id });
+  const otherToken = "ExponentPushToken[987654321098765432109876]";
+  await User.updateOne({ _id: another.id }, { $set: { pushTokens: [otherToken] } });
+
+  const originalFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (_url, options) => {
+    const messages = JSON.parse(options.body);
+    sent.push(...messages);
+    return { ok: true, status: 200, json: async () => ({ data: messages.map(() => ({ status: "ok" })) }) };
+  };
+  try {
+    const result = await sendAnnouncementNotifications({
+      cafeId: cafe._id,
+      cafeName: cafe.name,
+      announcement: { title: "Free coffee today" },
+    });
+    assert.deepEqual(result, { sent: 1, failed: 0 });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, token);
+    assert.equal(sent[0].data.url, `brewmap://cafe/${cafe._id}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  await api.delete("/api/auth/push-token").set(auth(fan.token)).send({ token }).expect(204);
+  assert.deepEqual((await User.findById(fan.id).lean()).pushTokens, []);
+});
+
+test("cafe photo upload requires the owner and accepts only supported image formats", async () => {
+  const owner = await register("Omar Photos", "omar-photos@test.local", "owner");
+  const cafe = await Cafe.create({
+    name: "Photo Cafe",
+    address: "Indang",
+    location: { type: "Point", coordinates: [near.lng, near.lat] },
+    owner: owner.id,
+    status: "approved",
+  });
+  const path = `/api/cafes/${cafe._id}/photos`;
+  const file = Buffer.from("not an image");
+
+  await api.post(path).attach("photo", file, { filename: "photo.txt", contentType: "text/plain" }).expect(401);
+  await api.post(path).set(auth(owner.token)).attach("photo", file, { filename: "photo.txt", contentType: "text/plain" }).expect(400);
 });

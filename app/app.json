@@ -27,14 +27,30 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true,
+            "enableMinifyInReleaseBuilds": false
+          }
+        }
+      ],
       "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BrewMap lets cafe owners choose photos for their listings.",
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-location",
         {
           "locationWhenInUsePermission": "BrewMap uses your location to show cafes near you in Indang."
         }
-      ]
+      ],
+      ["expo-notifications", { "color": "#C8903F", "defaultChannel": "announcements" }]
     ],
     "scheme": "brewmap",
     "extra": {

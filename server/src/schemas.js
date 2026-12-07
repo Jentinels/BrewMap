@@ -13,6 +13,11 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({ email: z.string().trim().toLowerCase().pipe(z.email()), password: z.string().min(1) });
+export const forgotPasswordSchema = z.object({ email: z.string().trim().toLowerCase().pipe(z.email()) });
+export const resetPasswordSchema = z.object({ token: z.string().min(32).max(128), password: z.string().min(8).max(100) });
+export const pushTokenSchema = z.object({
+  token: z.string().min(20).max(255).regex(/^(?:Expo|Exponent)PushToken\[[^\]]+\]$/, "Invalid Expo push token"),
+});
 
 const cafeFields = {
   name: z.string().trim().min(2).max(80),
@@ -23,7 +28,6 @@ const cafeFields = {
   priceRange: z.enum(["low", "mid", "high"]).nullable(),
   amenities: z.object({ wifi: tri, outlets: tri, quietSpace: tri }),
   menuHighlights: z.array(z.string().trim().min(1).max(60)).max(10),
-  photos: z.array(z.url()).max(8),
 };
 export const cafeCreateSchema = z.object({ ...cafeFields }).partial().required({ name: true, address: true, location: true });
 export const cafeUpdateSchema = z.object({ ...cafeFields }).partial();

@@ -30,18 +30,32 @@ No Atlas cluster yet? Run `npm run dev:local` instead of the last two commands. 
 ```powershell
 cd app
 npm install
-npx expo start
+npx expo start --go
 ```
 
-Scan the QR code with Expo Go. The app finds the API on the same computer (port 4000). To use another server, set `EXPO_PUBLIC_API_URL` (see `app/.env.example`). If the phone cannot reach the computer, allow Node.js through the Windows firewall for private networks.
+Scan the QR code with Expo Go for the online development app. It finds the API on the same computer (port 4000). To use another server, set `EXPO_PUBLIC_API_URL` (see `app/.env.example`). If the phone cannot reach the computer, allow Node.js through the Windows firewall for private networks.
 
-To build an installable Android APK with EAS, run `npx eas-cli build --platform android --profile preview` from `app/`. Download the `.apk` produced by that build; an `.aab` is not an APK and cannot be installed directly.
+The standalone APK's `preview` profile is an offline demo and does not connect to the computer or require internet at runtime. It bundles the 10 existing Indang cafe names and locations plus 3 labeled sample cafes. Demo logins are `user@brewmap.test` (customer), `owner@brewmap.test` (cafe owner), and `admin@brewmap.test` (moderator); all use `brewmap-demo-1234`. Favorites and owner/admin edits are saved only on that phone and do not sync elsewhere. New account registration, password recovery, push notifications, photo uploads, delivery links, and the interactive map require online services and are unavailable in this offline build.
+
+Optional service setup lives in `server/.env.example` (copy it to `server/.env`; never commit real credentials):
+
+- **Cafe photos:** Create a [Cloudinary](https://cloudinary.com/) account. Copy the cloud name, API key, and API secret from Console > Dashboard > Product Environment Credentials.
+- **Password recovery:** Use an SMTP email provider such as [Brevo](https://www.brevo.com/). Copy its SMTP host, port, username, and SMTP key/password into `SMTP_*`; verify the sender address used for `SMTP_FROM`.
+- **Push notifications:** Create an Android app with package ID `ph.brewmap.app` in [Firebase Console](https://console.firebase.google.com/), download its `google-services.json`, and set `expo.android.googleServicesFile` to that file in `app/app.json`. Then open Firebase Project settings > Service accounts, generate a private key, and upload it in the EAS project's Android credentials as an FCM V1 service account key. Keep the private-key JSON out of source control and `server/.env`. See [Expo's FCM V1 setup guide](https://docs.expo.dev/push-notifications/fcm-credentials/). Signed-in cafe-goers can opt in from Account, and only receive announcements from cafes they favorited.
+
+To build an installable Android APK with EAS, run `npx eas-cli build --platform android --profile preview` from `app/`. The preview profile enables the offline demo. Download the `.apk` produced by that build; an `.aab` is not an APK and cannot be installed directly.
+
+The map works in Expo Go without additional setup. A standalone Android build needs a Google Maps API key: set `GOOGLE_MAPS_API_KEY` in the build environment before building; the app config injects it into Android. Restrict the key in Google Cloud to the Android package `ph.brewmap.app` and the build's signing certificate. Without a key, a standalone Android build keeps cafe search and the list available instead of showing the map.
+
+Remote cafe-announcement push notifications are not supported by Expo Go on Android. They require an Android development or release build; announcements themselves remain visible on cafe profiles in Expo Go. Photo uploads and password recovery also need the server-side Cloudinary and SMTP settings described above.
+
+Android release minification is disabled because SDK 58's R8 optimization strips WorkManager's database implementation, causing the app to crash on launch.
 
 ## Test
 
 ```powershell
 cd server
-npm test        # 8 tests: roles, approval flow, nearby search and filters, delivery links, taps, dashboard, reviews, favorites
+npm test        # API and feature tests
 ```
 
 The tests start an in-memory MongoDB, so they need no Atlas connection (the first run downloads a MongoDB binary of about 100 MB).
@@ -50,17 +64,17 @@ The tests start an in-memory MongoDB, so they need no Atlas connection (the firs
 
 | Screen | |
 |---|---|
-| 01 Welcome / Log in | log in, create account (cafe-goer or cafe owner), continue as guest |
+| 01 Welcome / Log in | log in, create account, recover a password, continue as guest |
 | 02 Explore | OpenStreetMap map, nearby cafe cards, search, distance, open now |
 | 03 Filters | Wi-Fi, power outlets, quiet or study-friendly, open now, price range, delivery |
-| 04 Cafe profile | details, hours, reviews, announcements, favorite |
+| 04 Cafe profile | details, cafe photos, hours, reviews, announcements, favorite |
 | 05 and 06 Grab and foodpanda handoff | records the tap, then opens the cafe's page (app if installed, browser if not) |
 | 07 Write review | saved as pending until the administrator approves it |
 | 08 Favorites | saved cafes |
 | 09 Dashboard | profile views, link taps, favorites, rating, 7-day taps |
-| 10 Edit cafe info | register or edit the cafe; a new cafe waits for approval |
+| 10 Edit cafe info | register or edit the cafe, upload up to 8 photos; a new cafe waits for approval |
 | 11 Delivery links | add, test, and update the Grab and foodpanda links |
-| 12 New announcement | publish an announcement or promo |
+| 12 New announcement | publish an announcement or promo and notify opted-in users who favorited the cafe |
 | 13 Admin overview | counts, pending approvals, most-clicked links |
 | 14 Review cafe | checklist, link check and verification, approve, request changes, reject |
 
@@ -70,9 +84,8 @@ Rules the API enforces: only cafes inside the Indang boundary can be registered,
 
 These are the planned later features, and some pieces of the Chapter 1 requirements that are not in this first version:
 
-- cafe photo upload (expo-image-picker and Cloudinary), push notifications, password recovery by email;
 - an administrator screen for review moderation and for managing users (the API for both already exists);
-- deployment of the API to Render and an EAS build.
+- deployment of the API to Render.
 
 ## Notes
 

@@ -1,5 +1,8 @@
 import Constants from "expo-constants";
 
+export const OFFLINE_DEMO = process.env.EXPO_PUBLIC_OFFLINE_DEMO === "true";
+export const IS_EXPO_GO = Constants.executionEnvironment === "storeClient" && Boolean(Constants.expoVersion);
+
 // While developing with Expo Go, the API runs on the same computer that serves the app, so reuse that computer's address.
 // For a different server, set EXPO_PUBLIC_API_URL (for example in app/.env).
 const devHost = Constants.expoConfig?.hostUri?.split(":")[0];

@@ -9,6 +9,13 @@ export const User = model("User", new Schema({
   passwordHash: { type: String, required: true },
   role: { type: String, enum: ["user", "owner", "admin"], default: "user" },
   disabled: { type: Boolean, default: false },
+  pushTokens: { type: [String], default: [] },
+}, { timestamps: true }));
+
+export const PasswordReset = model("PasswordReset", new Schema({
+  user: { type: id, ref: "User", required: true },
+  tokenHash: { type: String, required: true, unique: true },
+  expiresAt: { type: Date, required: true, expires: 0 },
 }, { timestamps: true }));
 
 const hours = { open: String, close: String };

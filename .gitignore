@@ -2,6 +2,7 @@ node_modules/
 .env
 .expo/
 dist/
+offline-export/
 web-build/
 *.log
 .DS_Store

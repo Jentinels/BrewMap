@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api, setToken } from "./api";
+import { disableAnnouncementPush, forgetSavedPushToken } from "./push";
 
 const KEY = "brewmap.token";
 const AuthContext = createContext(null);
@@ -43,6 +44,12 @@ export function AuthProvider({ children }) {
     continueAsGuest: () => setGuest(true),
     exitGuest: () => setGuest(false), // goes back to the welcome screen to log in
     logout: async () => {
+      try {
+        await disableAnnouncementPush();
+      } catch (error) {
+        console.error("Could not unregister announcement notifications during logout", error);
+        await forgetSavedPushToken();
+      }
       setToken(null);
       await AsyncStorage.removeItem(KEY);
       setUser(null);

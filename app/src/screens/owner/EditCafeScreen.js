@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { Alert, View } from "react-native";
+import { Alert, Image, ScrollView, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { api, errorMessage } from "../../api";
-import { inIndang } from "../../config";
+import { inIndang, OFFLINE_DEMO } from "../../config";
 import { DAYS } from "../../format";
 import { Banner, Button, Chip, ErrorState, Field, Loading, Screen, Text, Title } from "../../ui";
 import { colors, space } from "../../theme";
@@ -16,6 +17,8 @@ export default function EditCafeScreen({ navigation }) {
   const [ready, setReady] = useState(false);
   const [f, setF] = useState({ name: "", address: "", description: "", lat: "", lng: "", price: null, wifi: false, outlets: false, quiet: false, opens: "08:00", closes: "21:00", closed: [] });
   const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photos, setPhotos] = useState([]);
   const [error, setError] = useState("");
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
 
@@ -26,6 +29,7 @@ export default function EditCafeScreen({ navigation }) {
     api.cafe(cafe.id).then((d) => {
       const days = DAYS.map(([k]) => d.openingHours?.[k]);
       const firstOpen = days.find(Boolean);
+      setPhotos(d.photos || []);
       setF({
         name: d.name, address: d.address, description: d.description || "", lat: String(d.location.lat), lng: String(d.location.lng), price: d.priceRange,
         wifi: !!d.amenities.wifi, outlets: !!d.amenities.outlets, quiet: !!d.amenities.quietSpace,
@@ -46,6 +50,43 @@ export default function EditCafeScreen({ navigation }) {
       setF((x) => ({ ...x, lat: here.lat.toFixed(6), lng: here.lng.toFixed(6) }));
     } catch {
       Alert.alert("Could not get your location", "Try again, or type the coordinates yourself.");
+    }
+  };
+
+  const addPhoto = async () => {
+    if (!cafe) return setError("Save your cafe details before adding photos.");
+    if (photos.length >= 8) return setError("A cafe can have up to 8 photos.");
+    setError("");
+    setPhotoBusy(true);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.8,
+      });
+      if (result.canceled) return;
+      const image = result.assets[0];
+      if (image.fileSize && image.fileSize > 5 * 1024 * 1024) return setError("Choose a photo smaller than 5 MB.");
+      const extension = image.fileName?.split(".").pop()?.toLowerCase();
+      const mimeType = image.mimeType || ({
+        png: "image/png",
+        webp: "image/webp",
+        heic: "image/heic",
+        heif: "image/heif",
+      }[extension] || "image/jpeg");
+      const formData = new FormData();
+      formData.append("photo", {
+        uri: image.uri,
+        name: image.fileName || `cafe-photo-${Date.now()}.jpg`,
+        type: mimeType,
+      });
+      const response = await api.uploadCafePhoto(cafe.id, formData);
+      setPhotos(response.photos);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -101,6 +142,26 @@ export default function EditCafeScreen({ navigation }) {
         <Chip label="Quiet or study-friendly" selected={f.quiet} onPress={() => set("quiet", !f.quiet)} />
       </View>
       <Text size={12} muted style={{ marginBottom: space.md }}>These are your own declarations. BrewMap does not measure them, and users can compare them with reviews.</Text>
+
+      {OFFLINE_DEMO ? <Banner tone="warn">Cafe photo uploads need internet and are unavailable in this offline demo.</Banner> : (
+        <>
+          <Text semibold size={13} style={{ color: colors.coffee, marginBottom: space.sm }}>Cafe photos ({photos.length}/8)</Text>
+          {photos.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: space.sm }}>
+              {photos.map((uri) => <Image key={uri} source={{ uri }} style={{ width: 180, height: 120, borderRadius: 12, marginRight: space.sm }} />)}
+            </ScrollView>
+          ) : <Text size={12} muted style={{ marginBottom: space.sm }}>Add photos so visitors can see what your cafe looks like.</Text>}
+          {!cafe ? <Text size={12} muted style={{ marginBottom: space.sm }}>Save your cafe first, then reopen this screen to add photos.</Text> : null}
+          <Button
+            label="Add cafe photo"
+            kind="secondary"
+            onPress={addPhoto}
+            loading={photoBusy}
+            disabled={!cafe || photos.length >= 8}
+            style={{ marginBottom: space.lg }}
+          />
+        </>
+      )}
 
       <View style={{ flexDirection: "row" }}>
         <Field label="Opens (HH:MM)" value={f.opens} onChangeText={(v) => set("opens", v)} style={{ flex: 1, marginRight: space.sm }} />

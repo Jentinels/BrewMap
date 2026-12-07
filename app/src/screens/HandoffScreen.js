@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Alert, Linking, Pressable, View } from "react-native";
 import { api, errorMessage } from "../api";
+import { OFFLINE_DEMO } from "../config";
 import { PLATFORM_LABEL } from "../format";
 import { Button, Text } from "../ui";
 import { colors, radius, space } from "../theme";
@@ -12,6 +13,7 @@ export default function HandoffScreen({ navigation, route }) {
   const [busy, setBusy] = useState(false);
 
   const go = async () => {
+    if (OFFLINE_DEMO) return Alert.alert("Internet required", "Delivery apps cannot be opened in offline demo mode.");
     setBusy(true);
     try {
       const { url } = await api.tapLink(cafeId, platform); // the server records the tap and returns the link

@@ -1,4 +1,6 @@
 import React from "react";
+import { Linking } from "react-native";
+import * as Notifications from "expo-notifications";
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -21,12 +23,37 @@ import DeliveryLinksScreen from "./screens/owner/DeliveryLinksScreen";
 import NewAnnouncementScreen from "./screens/owner/NewAnnouncementScreen";
 import OverviewScreen from "./screens/admin/OverviewScreen";
 import ReviewCafeScreen from "./screens/admin/ReviewCafeScreen";
+import ForgotPasswordScreen from "./screens/ForgotPasswordScreen";
+import ResetPasswordScreen from "./screens/ResetPasswordScreen";
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.cream, primary: colors.espresso, card: colors.white, text: colors.ink, border: colors.border } };
 const header = { headerStyle: { backgroundColor: colors.cream }, headerTintColor: colors.espresso, headerTitleStyle: { fontFamily: fonts.bold }, headerShadowVisible: false };
+const linking = {
+  prefixes: ["brewmap://"],
+  config: { screens: { CafeProfile: "cafe/:id", ForgotPassword: "forgot-password", ResetPassword: "reset-password" } },
+  async getInitialURL() {
+    const url = await Linking.getInitialURL();
+    if (url) return url;
+    const notification = Notifications.getLastNotificationResponse();
+    const notificationUrl = notification?.notification.request.content.data?.url;
+    return typeof notificationUrl === "string" ? notificationUrl : null;
+  },
+  subscribe(listener) {
+    const linkSubscription = Linking.addEventListener("url", ({ url }) => listener(url));
+    const notificationSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const url = response.notification.request.content.data?.url;
+      if (typeof url === "string") listener(url);
+      Notifications.clearLastNotificationResponse();
+    });
+    return () => {
+      linkSubscription.remove();
+      notificationSubscription.remove();
+    };
+  },
+};
 
 // Bottom navigation, one set of tabs per role.
 const tabs = (icons) => ({ route }) => ({
@@ -92,8 +119,12 @@ export default function RootNavigator() {
     );
   }
   return (
-    <NavigationContainer theme={theme}>
-      <Stack.Navigator screenOptions={header}>{screens}</Stack.Navigator>
+    <NavigationContainer theme={theme} linking={linking}>
+      <Stack.Navigator screenOptions={header}>
+        {screens}
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: "Forgot password" }} />
+        <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={{ title: "Reset password" }} />
+      </Stack.Navigator>
     </NavigationContainer>
   );
 }

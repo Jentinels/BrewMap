@@ -1,17 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import MapView, { Marker, UrlTile } from "react-native-maps";
+import Constants from "expo-constants";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, errorMessage } from "../api";
-import { INDANG_CENTER, inIndang } from "../config";
+import { INDANG_CENTER, inIndang, IS_EXPO_GO } from "../config";
 import { amenityLabels, distanceLabel, PLATFORM_LABEL, PRICE_LABEL, stars } from "../format";
 import { Banner, Card, Empty, ErrorState, Loading, Tag, Text } from "../ui";
 import { colors, fonts, radius, space } from "../theme";
 
 export const DEFAULT_FILTERS = { wifi: false, outlets: false, quiet: false, openNow: false, price: null, delivery: null };
 export const countFilters = (f) => Object.values(f).filter(Boolean).length;
+const mapEnabled = Platform.OS !== "android" || IS_EXPO_GO || Constants.expoConfig?.extra?.googleMapsEnabled === true;
 
 // Screen 02: map with nearby cafe cards.
 export default function ExploreScreen({ navigation, route }) {
@@ -77,15 +79,24 @@ export default function ExploreScreen({ navigation, route }) {
       </View>
 
       <View style={styles.mapWrap}>
-        {region ? (
+        {region && mapEnabled ? (
           <MapView key={`${region.latitude},${region.longitude}`} style={StyleSheet.absoluteFill} initialRegion={region} mapType={Platform.OS === "android" ? "none" : "standard"} showsUserLocation={!!origin?.device}>
             <UrlTile urlTemplate="https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png" maximumZ={19} />
             {(cafes || []).map((c) => (
               <Marker key={c.id} coordinate={{ latitude: c.location.lat, longitude: c.location.lng }} title={c.name} description={c.address} onCalloutPress={() => open(c.id)} />
             ))}
           </MapView>
+        ) : region ? (
+          <View style={styles.mapUnavailable}>
+            <Text size={13} muted style={{ textAlign: "center" }}>
+              Map unavailable in this Android build because its Google Maps key is missing. Search and browse cafes below.
+            </Text>
+            <Text size={10} muted style={{ textAlign: "center", marginTop: space.xs }}>
+              Cafe names and locations © OpenStreetMap contributors (ODbL).
+            </Text>
+          </View>
         ) : <Loading />}
-        <View style={styles.attribution}><Text size={10} muted>© OpenStreetMap contributors © CARTO</Text></View>
+        {region && mapEnabled ? <View style={styles.attribution}><Text size={10} muted>© OpenStreetMap contributors © CARTO</Text></View> : null}
       </View>
 
       {origin?.note ? <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}><Banner tone="warn">{origin.note}</Banner></View> : null}
@@ -132,5 +143,6 @@ const styles = StyleSheet.create({
   filterBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.espresso, alignItems: "center", justifyContent: "center", marginLeft: space.sm },
   badge: { position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.caramel, alignItems: "center", justifyContent: "center" },
   mapWrap: { height: 230, marginHorizontal: space.lg, borderRadius: radius.lg, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.border },
+  mapUnavailable: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg, backgroundColor: colors.cream },
   attribution: { position: "absolute", left: 6, bottom: 4, backgroundColor: "rgba(255,255,255,0.8)", paddingHorizontal: 4, borderRadius: 4 },
 });

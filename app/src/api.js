@@ -1,10 +1,14 @@
 import axios from "axios";
-import { API_URL } from "./config";
+import { API_URL, OFFLINE_DEMO } from "./config";
+import { offlineApi, setOfflineToken } from "./offlineApi";
 
 export const http = axios.create({ baseURL: `${API_URL}/api`, timeout: 15000 });
 
 let token = null;
-export const setToken = (t) => { token = t; };
+export const setToken = (t) => {
+  token = t;
+  if (OFFLINE_DEMO) setOfflineToken(t);
+};
 http.interceptors.request.use((config) => {
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
@@ -17,18 +21,24 @@ export function errorMessage(e) {
     if (d?.issues?.length) return d.issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join("\n");
     return d?.error || `The server answered with an error (${e.response.status}).`;
   }
+  if (OFFLINE_DEMO) return e?.message || "The offline demo could not access saved data on this phone.";
   return `Cannot reach the BrewMap server at ${API_URL}. Check that the API is running and that your phone is on the same Wi-Fi.`;
 }
 
 const data = (p) => p.then((r) => r.data);
 
-export const api = {
+const onlineApi = {
   register: (body) => data(http.post("/auth/register", body)),
   login: (body) => data(http.post("/auth/login", body)),
   me: () => data(http.get("/auth/me")),
+  requestPasswordReset: (email) => data(http.post("/auth/forgot-password", { email })),
+  resetPassword: (token, password) => data(http.post("/auth/reset-password", { token, password })),
+  registerPushToken: (token) => http.put("/auth/push-token", { token }),
+  unregisterPushToken: (token) => http.delete("/auth/push-token", { data: { token } }),
 
   cafes: (params) => data(http.get("/cafes", { params })),
   cafe: (id) => data(http.get(`/cafes/${id}`)),
+  uploadCafePhoto: (id, formData) => data(http.post(`/cafes/${id}/photos`, formData)),
   tapLink: (id, platform) => data(http.post(`/cafes/${id}/click`, { platform })),
   review: (id, body) => data(http.post(`/cafes/${id}/reviews`, body)),
   favorites: () => data(http.get("/favorites")),
@@ -46,3 +56,5 @@ export const api = {
   decideCafe: (id, body) => data(http.post(`/admin/cafes/${id}/decision`, body)),
   verifyLink: (id, body) => data(http.post(`/admin/delivery-links/${id}/verify`, body)),
 };
+
+export const api = OFFLINE_DEMO ? offlineApi : onlineApi;

@@ -1,12 +1,37 @@
 import { Router } from "express";
+import multer from "multer";
 import { Announcement, Cafe, DeliveryLink, Event, Favorite, Review } from "../models.js";
 import { optionalAuth, requireAuth, requireRole, validId } from "../middleware.js";
 import { announcementSchema, cafeCreateSchema, cafeQuerySchema, cafeUpdateSchema, clickSchema, deliveryLinksSchema, reviewSchema } from "../schemas.js";
 import { inIndang } from "../config.js";
 import { cafeSummary, escapeRegex, isStaffOf, toGeo } from "../lib.js";
+import { deleteCloudinaryPhoto, isCloudinaryConfigured, uploadCafePhoto } from "../cloudinary.js";
+import { sendAnnouncementNotifications } from "../push.js";
 
 const router = Router();
 const OUTSIDE = { error: "BrewMap only lists cafes in Indang, Cavite" };
+const allowedPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
+const photoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, done) => {
+    if (!allowedPhotoTypes.has(file.mimetype)) return done(new Error("Choose a JPEG, PNG, WebP, or HEIC image"));
+    done(null, true);
+  },
+});
+
+function parsePhotoUpload(req, res, next) {
+  photoUpload.single("photo")(req, res, (error) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: "Photo must be 5 MB or smaller" });
+    }
+    if (error instanceof multer.MulterError || (typeof error.message === "string" && error.message.startsWith("Choose a"))) {
+      return res.status(400).json({ error: error.message });
+    }
+    next(error);
+  });
+}
 
 // Map and list search: approved cafes only, nearest first when a location is sent.
 router.get("/", async (req, res) => {
@@ -67,7 +92,7 @@ router.post("/", requireAuth, requireRole("owner"), async (req, res) => {
   const cafe = await Cafe.create({
     name: d.name, address: d.address, description: d.description ?? "", location: toGeo(d.location),
     openingHours: d.openingHours ?? {}, priceRange: d.priceRange ?? null, amenities: d.amenities ?? {},
-    menuHighlights: d.menuHighlights ?? [], photos: d.photos ?? [],
+    menuHighlights: d.menuHighlights ?? [],
     owner: req.user._id, status: "pending", attributesSource: "owner",
   });
   res.status(201).json({ id: String(cafe._id), status: cafe.status });
@@ -79,12 +104,38 @@ async function editableCafe(req, res) {
   return cafe;
 }
 
+async function loadEditableCafe(req, res, next) {
+  req.editableCafe = await editableCafe(req, res);
+  if (req.editableCafe) next();
+}
+
+router.post("/:id/photos", validId, requireAuth, loadEditableCafe, parsePhotoUpload, async (req, res) => {
+  const cafe = req.editableCafe;
+  if (!req.file) return res.status(400).json({ error: "Choose a photo to upload" });
+  if (cafe.photos.length >= 8) return res.status(400).json({ error: "A cafe can have up to 8 photos" });
+  if (!isCloudinaryConfigured()) return res.status(503).json({ error: "Cafe photo uploads are not configured on this server" });
+
+  const uploaded = await uploadCafePhoto(req.file.buffer);
+  try {
+    cafe.photos.push(uploaded.url);
+    await cafe.save();
+  } catch (error) {
+    try {
+      await deleteCloudinaryPhoto(uploaded.publicId);
+    } catch (cleanupError) {
+      console.error("Could not remove an unlinked Cloudinary cafe photo", cleanupError);
+    }
+    throw error;
+  }
+  res.status(201).json({ photos: cafe.photos });
+});
+
 router.patch("/:id", validId, requireAuth, async (req, res) => {
   const cafe = await editableCafe(req, res);
   if (!cafe) return;
   const d = cafeUpdateSchema.parse(req.body);
   if (d.location && !inIndang(d.location)) return res.status(400).json(OUTSIDE);
-  for (const k of ["name", "address", "description", "priceRange", "menuHighlights", "photos"]) if (d[k] !== undefined) cafe[k] = d[k];
+  for (const k of ["name", "address", "description", "priceRange", "menuHighlights"]) if (d[k] !== undefined) cafe[k] = d[k];
   if (d.location) cafe.location = toGeo(d.location);
   if (d.openingHours) { for (const [k, v] of Object.entries(d.openingHours)) cafe.openingHours[k] = v; cafe.markModified("openingHours"); }
   if (d.amenities) for (const [k, v] of Object.entries(d.amenities)) if (v !== undefined) cafe.amenities[k] = v;
@@ -123,7 +174,15 @@ router.post("/:id/announcements", validId, requireAuth, async (req, res) => {
   if (!cafe) return;
   const d = announcementSchema.parse(req.body);
   const a = await Announcement.create({ cafe: cafe._id, ...d });
-  res.status(201).json({ id: String(a._id), title: a.title, body: a.body, createdAt: a.createdAt });
+  let notificationWarning;
+  try {
+    const delivery = await sendAnnouncementNotifications({ cafeId: cafe._id, cafeName: cafe.name, announcement: a });
+    if (delivery.failed) notificationWarning = "Announcement published, but some push notifications could not be sent.";
+  } catch (error) {
+    console.error("Announcement was published but push notifications failed", error);
+    notificationWarning = "Announcement published, but push notifications could not be sent.";
+  }
+  res.status(201).json({ id: String(a._id), title: a.title, body: a.body, createdAt: a.createdAt, notificationWarning });
 });
 
 // A review is saved as pending and only shows after the administrator approves it.

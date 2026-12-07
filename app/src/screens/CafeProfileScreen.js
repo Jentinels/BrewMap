@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Alert, Image, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { api, errorMessage } from "../api";
+import { OFFLINE_DEMO } from "../config";
 import { useAuth } from "../auth";
 import { amenityLabels, DAYS, PLATFORM_LABEL, PRICE_LABEL, stars, time12, todayHours } from "../format";
 import { Banner, Button, Card, ErrorState, Loading, Screen, Tag, Text, Title } from "../ui";
@@ -56,14 +57,19 @@ export default function CafeProfileScreen({ navigation, route }) {
       {cafe.attributesSource === "demo" ? <Banner tone="warn">The hours, price, and amenities of this listing are sample values for the demo.</Banner> : null}
       {cafe.attributesSource === "unset" ? <Banner>The owner has not declared this cafe's amenities, hours, or price yet.</Banner> : null}
       {cafe.description ? <Text style={{ marginBottom: space.md }}>{cafe.description}</Text> : null}
+      {cafe.photos?.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: space.md }}>
+          {cafe.photos.map((uri) => <Image key={uri} source={{ uri }} style={{ width: 260, height: 180, borderRadius: 16, marginRight: space.sm }} />)}
+        </ScrollView>
+      ) : null}
 
       <Text semibold size={13} style={{ color: colors.coffee, marginBottom: space.sm }}>Order online</Text>
       {["grab", "foodpanda"].map((p) => (
         <Button key={p} label={linkFor(p) ? `Order on ${PLATFORM_LABEL[p]}` : `No ${PLATFORM_LABEL[p]} link yet`} kind={p === "grab" ? "primary" : "caramel"}
-          disabled={!linkFor(p) || cafe.status !== "approved"} style={{ marginBottom: space.sm }}
+          disabled={!linkFor(p) || cafe.status !== "approved" || OFFLINE_DEMO} style={{ marginBottom: space.sm }}
           onPress={() => navigation.navigate("Handoff", { cafeId: id, cafeName: cafe.name, platform: p })} />
       ))}
-      <Text size={12} muted style={{ marginBottom: space.lg }}>BrewMap does not take orders or payments. You finish your order on the delivery platform.</Text>
+      <Text size={12} muted style={{ marginBottom: space.lg }}>{OFFLINE_DEMO ? "Delivery links require an internet connection and are disabled in this offline demo." : "BrewMap does not take orders or payments. You finish your order on the delivery platform."}</Text>
 
       <Card>
         <Text semibold style={{ marginBottom: space.xs }}>Opening hours</Text>

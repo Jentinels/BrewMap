@@ -30,7 +30,7 @@ export default function NewAnnouncementScreen({ navigation }) {
       setPosted((x) => [a, ...x]);
       setTitle("");
       setBody("");
-      Alert.alert("Published", "Your announcement is now on your cafe's profile.");
+      Alert.alert("Published", a.notificationWarning || "Your announcement is now on your cafe's profile.");
     } catch (e) {
       setError(errorMessage(e));
     } finally {
